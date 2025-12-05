@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Invoice - PPR PARLOUR</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+
+<style>
+body {
+  background:#f3f4f6;
+  font-family:Segoe UI,Roboto,Arial,sans-serif;
+  margin:0; padding:20px;
+}
+#invoice {
+  width:180mm; /* fit inside A4 without cutting */
+  max-width:180mm;
+  min-height:270mm;
+  background:#fff; color:#000;
+  border:3px solid #000; border-radius:10px; margin:auto; padding:15px;
+  box-shadow:0 0 10px rgba(0,0,0,0.2);
+  display:flex; flex-direction:column;
+}
+.header-title {
+  text-align:center; border-bottom:3px double #000;
+  padding-bottom:5px; margin-bottom:10px;
+}
+.header-title h1 { margin:0; font-size:26px; font-weight:800; }
+.header-title h2 { margin:2px 0; font-size:16px; font-style:italic; font-weight:600; }
+.header-title p { margin:2px 0; font-size:13px; }
+.header-title .contact { margin-top:5px; font-weight:600; }
+
+.header-table { width:100%; border-collapse:collapse; }
+.header-table td { width:50%; vertical-align:top; padding:0 3px; }
+.box { border:2px solid #000; border-radius:6px; padding:8px; }
+.box label { display:block; font-weight:600; margin-top:3px; font-size:12px; }
+.box input, .box select {
+  width:100%; border:none; border-bottom:1px dashed #666; outline:none; font-size:13px;
+}
+.invoice-box-title { text-align:center; font-weight:700; font-size:18px; margin-bottom:6px; }
+
+.toolbar { text-align:center; margin:10px 0; }
+.toolbar button {
+  padding:8px 16px; border:none; border-radius:8px; margin:0 5px;
+  cursor:pointer; font-weight:600;
+}
+#addRow { background:#111; color:#fff; }
+#downloadPDF { background:#2563eb; color:#fff; }
+#printInvoice { background:#e2e8f0; color:#111; }
+#saveJson { background:#16a34a; color:#fff; }
+#loadJson { background:#6b7280; color:#fff; }
+
+table { width:100%; border-collapse:collapse; margin-top:10px; }
+th,td { border:1px solid #94a3b8; padding:8px 10px; font-size:12px; text-align:center; }
+th { background:#f1f5f9; }
+
+.editBtn {
+  background:#2563eb; color:#fff; border:none; border-radius:6px;
+  padding:3px 8px; cursor:pointer;
+}
+.editBtn:hover { background:#1d4ed8; }
+
+.deleteBtn {
+  background:#dc2626; color:#fff; border:none; border-radius:6px;
+  padding:3px 8px; cursor:pointer; margin-left:4px;
+}
+.deleteBtn:hover { background:#b91c1c; }
+
+#finalFooter { margin-top:auto; border-top:2px solid #000; padding-top:8px; }
+.summary { display:flex; justify-content:space-between; font-weight:600; flex-wrap:wrap; }
+.summary-left div { margin-bottom:4px; }
+.rupees { margin-top:6px; border:2px solid #000; padding:6px; border-radius:8px; }
+
+/* Hide toolbar + edit column during PRINT */
+@media print {
+  .toolbar, #editModal, .editColumn {
+    display:none !important;
+    visibility:hidden !important;
+  }
+}
+
+/* Modal */
+#editModal {
+  display:none; position:fixed; inset:0;
+  justify-content:center; align-items:center;
+  background:rgba(0,0,0,0.3);
+}
+.modal-box {
+  background:#fff; border-radius:10px; width:350px; padding:20px;
+  box-shadow:0 0 20px rgba(0,0,0,0.4);
+}
+.modal-box h3 { margin-top:0; text-align:center; color:#2563eb; }
+.modal-box label { display:block; margin-top:8px; font-weight:600; }
+.modal-box input, .modal-box select {
+  width:100%; padding:8px; border:1px solid #ccc; border-radius:6px; margin-top:3px;
+}
+.modal-actions { text-align:right; margin-top:10px; }
+.modal-actions button {
+  padding:6px 12px; margin-left:6px; border:none; border-radius:6px; cursor:pointer;
+}
+#saveRow { background:#2563eb; color:#fff; }
+#cancelRow { background:#e5e7eb; }
+
+/* 📱 Responsive Design */
+@media (max-width: 768px) {
+  body { padding: 10px; }
+  #invoice { width: 100%; max-width:100%; border-width: 2px; padding: 10px; }
+  th, td { font-size: 10px; padding: 4px; }
+  .toolbar button {
+    display: block;
+    width: 100%;
+    margin: 5px 0;
+  }
+  .box input, .box select {
+    font-size: 11px;
+  }
+  .modal-box { width: 90%; }
+}
+</style>
+</head>
+<body>
+
+<div id="invoice">
+  <div class="header-title">
+    <h1>PPR PARLOUR</h1>
+    <h2>Heritage Milk Shop</h2>
+    <p><b>R.Logamani</b></p>
+    <p>No:49, Pillayar Kovil Street, Potheri, Maraimalainagar,</p>
+    <p>Kancheepuram, Tamil Nadu, 603203.</p>
+    <p class="contact">📞 8608405491</p>
+  </div>
+
+  <table class="header-table">
+    <tr>
+      <td>
+        <div class="box">
+          <label>Client Name</label>
+          <input id="clientName" type="text" value="Madhampatty Food Services">
+          <label>Client Address</label>
+          <input id="clientAddress" type="text" value="BMW India PVT, No:36, 1st Main Road, Mahindra World City, Chengalpettu">
+          <label>Client Phone</label>
+          <input id="clientPhone" type="text" placeholder="Enter client phone">
+        </div>
+      </td>
+      <td>
+        <div class="box">
+          <div class="invoice-box-title">INVOICE</div>
+          <label>Invoice No</label>
+          <input id="invoiceNo" type="text" value="01">
+          <label>Invoice Date</label>
+          <input id="invoiceDate" type="date">
+        </div>
+      </td>
+    </tr>
+  </table>
+
+  <div class="toolbar">
+    <button id="addRow">+ Add Row</button>
+    <button id="downloadPDF">Download PDF</button>
+    <button id="printInvoice">Print Invoice</button>
+    <button id="saveJson">Save JSON</button>
+    <button id="loadJson">Load JSON</button>
+    <input type="file" id="loadJsonInput" accept="application/json" style="display:none">
+  </div>
+
+  <table id="table">
+    <thead>
+      <tr>
+        <th>Sl.No</th>
+        <th>Date</th>
+        <th>Type</th>
+        <th>Qty</th>
+        <th>Rate</th>
+        <th>Amount</th>
+        <th class="editColumn">Edit / Delete</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <div id="finalFooter">
+    <div class="summary">
+      <div class="summary-left">
+        <div>Total Toned Milk (1000 ml): <span id="totalMilk">0</span></div>
+        <div>Total Toned Curd (1000 ml): <span id="totalCurd">0</span></div>
+      </div>
+      <div>Total: ₹<span id="total">0</span></div>
+    </div>
+    <div class="rupees">Rupees in words: <b id="inWords">Zero</b> only</div>
+  </div>
+</div>
+
+<!-- Modal -->
+<div id="editModal">
+  <div class="modal-box">
+    <h3>Add / Edit Row</h3>
+    <label>Sl.No</label><input type="text" id="slno">
+    <label>Date</label><input type="date" id="date">
+
+    <label>Type of Product</label>
+    <select id="type">
+      <option value="">-- Select Product --</option>
+      <option value="Toned Milk (1000 ml)">Toned Milk (1000 ml)</option>
+      <option value="Toned Curd (1000 ml)">Toned Curd (1000 ml)</option>
+      <option value="Paneer (200g + 200g)">Paneer (200g + 200g)</option>
+    </select>
+
+    <label>Qty</label><input type="text" id="qty">
+    <label>Rate</label><input type="text" id="rate">
+    <label>Amount</label><input type="text" id="amount" readonly>
+
+    <div class="modal-actions">
+      <button id="saveRow">Save</button>
+      <button id="cancelRow">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------- DOM ELEMENTS ----------
+let currentRow = null;
+const modal = document.getElementById('editModal');
+const tbody = document.querySelector('#table tbody');
+
+const slnoInput   = document.getElementById('slno');
+const dateInput   = document.getElementById('date');
+const typeSelect  = document.getElementById('type');
+const qtyInput    = document.getElementById('qty');
+const rateInput   = document.getElementById('rate');
+const amountInput = document.getElementById('amount');
+
+// ---------- PRODUCT RATES ----------
+const productRates = {
+  "Toned Milk (1000 ml)": 55,
+  "Toned Curd (1000 ml)": 61,
+  "Paneer (200g + 200g)": 170,
+  "Panner (200g + 200g)": 170   // if old JSON has this spelling
+};
+
+typeSelect.addEventListener('change', () => {
+  const key = typeSelect.value;
+  if (productRates[key] != null) {
+    rateInput.value = productRates[key];
+  } else {
+    rateInput.value = '';
+  }
+  calcAmt();
+});
+
+// ---------- MODAL HANDLERS ----------
+document.getElementById('addRow').onclick = () => {
+  currentRow = null;
+  clearFields();
+  modal.style.display = 'flex';
+};
+
+document.getElementById('cancelRow').onclick = () => {
+  modal.style.display = 'none';
+};
+
+qtyInput.oninput = calcAmt;
+rateInput.oninput = calcAmt;
+
+function calcAmt() {
+  const qty  = +qtyInput.value || 0;
+  const rate = +rateInput.value || 0;
+  amountInput.value = (qty * rate).toFixed(2);
+}
+
+// Save row (new or edit)
+document.getElementById('saveRow').onclick = () => {
+  const isoDate = dateInput.value || '';
+  const formattedDate = isoDate
+    ? new Date(isoDate).toLocaleDateString('en-GB').replaceAll('/', '.')
+    : '';
+
+  const data = [
+    slnoInput.value,
+    formattedDate,
+    typeSelect.value,
+    qtyInput.value,
+    rateInput.value,
+    amountInput.value
+  ];
+
+  if (currentRow) {
+    const tds = currentRow.querySelectorAll('td');
+    tds[0].textContent = data[0];
+    tds[1].textContent = data[1];
+    tds[2].textContent = data[2];
+    tds[3].textContent = data[3];
+    tds[4].textContent = data[4];
+    tds[5].textContent = data[5];
+    currentRow.dataset.date = isoDate;
+  } else {
+    const tr = document.createElement('tr');
+    tr.dataset.date = isoDate;
+    tr.innerHTML = `
+      <td>${data[0]}</td>
+      <td>${data[1]}</td>
+      <td>${data[2]}</td>
+      <td>${data[3]}</td>
+      <td>${data[4]}</td>
+      <td>${data[5]}</td>
+      <td class="editColumn">
+        <button class="editBtn">✏️</button>
+        <button class="deleteBtn">🗑️</button>
+      </td>`;
+
+    tr.querySelector('.editBtn').onclick = () => editRow(tr);
+    tr.querySelector('.deleteBtn').onclick = () => deleteRow(tr);
+    tbody.appendChild(tr);
+  }
+  modal.style.display = 'none';
+  recalc();
+};
+
+function clearFields() {
+  slnoInput.value   = '';
+  dateInput.value   = '';
+  typeSelect.value  = '';
+  qtyInput.value    = '';
+  rateInput.value   = '';
+  amountInput.value = '';
+}
+
+function editRow(tr) {
+  currentRow = tr;
+  const t = tr.querySelectorAll('td');
+
+  slnoInput.value = t[0].textContent;
+
+  // Prefer stored ISO date, fallback to parsing DD.MM.YYYY
+  if (tr.dataset.date) {
+    dateInput.value = tr.dataset.date;
+  } else {
+    const p = t[1].textContent.split('.');
+    dateInput.value = p.length === 3 ? `${p[2]}-${p[1]}-${p[0]}` : '';
+  }
+
+  typeSelect.value  = t[2].textContent;
+  qtyInput.value    = t[3].textContent;
+  rateInput.value   = t[4].textContent;
+  amountInput.value = t[5].textContent;
+
+  modal.style.display = 'flex';
+}
+
+function deleteRow(tr) {
+  if (confirm("Are you sure you want to delete this row?")) {
+    tr.remove();
+    recalc();
+  }
+}
+
+// ---------- RECALC TOTALS ----------
+function recalc() {
+  let total = 0;
+  let totalMilk = 0;
+  let totalCurd = 0;
+
+  tbody.querySelectorAll('tr').forEach(tr => {
+    const t = tr.querySelectorAll('td');
+    const type  = t[2].textContent;
+    const qty   = parseFloat(t[3].textContent) || 0;
+    const amt   = parseFloat(t[5].textContent) || 0;
+
+    total += amt;
+
+    if (type === 'Toned Milk (1000 ml)') {
+      totalMilk += qty;
+    } else if (type === 'Toned Curd (1000 ml)') {
+      totalCurd += qty;
+    }
+  });
+
+  document.getElementById('total').textContent = total.toFixed(2);
+  document.getElementById('totalMilk').textContent = totalMilk;
+  document.getElementById('totalCurd').textContent = totalCurd;
+  document.getElementById('inWords').textContent = inWords(total);
+}
+
+function inWords(num) {
+  num = Math.floor(num);
+  if (num === 0) return 'Zero';
+  const a = [
+    '', 'One', 'Two', 'Three', 'Four', 'Five', 'Six',
+    'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve',
+    'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen',
+    'Eighteen', 'Nineteen'
+  ];
+  const b = [
+    '', '', 'Twenty', 'Thirty', 'Forty', 'Fifty',
+    'Sixty', 'Seventy', 'Eighty', 'Ninety'
+  ];
+  const two = n => n < 20 ? a[n] : b[Math.floor(n / 10)] + (a[n % 10] ? ' ' + a[n % 10] : '');
+  const three = n => n >= 100
+    ? a[Math.floor(n / 100)] + ' Hundred' + (n % 100 ? ' ' + two(n % 100) : '')
+    : two(n);
+
+  let str = '';
+  let crore = Math.floor(num / 1e7); num %= 1e7;
+  let lakh = Math.floor(num / 1e5);  num %= 1e5;
+  let thou = Math.floor(num / 1e3);  num %= 1e3;
+  let hund = num;
+
+  if (crore) str += three(crore) + ' Crore ';
+  if (lakh) str += three(lakh) + ' Lakh ';
+  if (thou) str += three(thou) + ' Thousand ';
+  if (hund) str += three(hund);
+  return str.trim();
+}
+
+// ---------- JSON HELPERS ----------
+function displayDateFromISO(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d)) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}.${mm}.${yyyy}`;
+}
+
+function isoDateFromDisplay(display) {
+  if (!display) return '';
+  const parts = display.split('.');
+  if (parts.length === 3) {
+    const [dd, mm, yyyy] = parts;
+    return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`;
+  }
+  return '';
+}
+
+function getInvoiceData() {
+  const data = {
+    client: {
+      name: document.getElementById('clientName').value || '',
+      address: document.getElementById('clientAddress').value || '',
+      phone: document.getElementById('clientPhone').value || ''
+    },
+    invoice: {
+      number: document.getElementById('invoiceNo').value || '',
+      date: document.getElementById('invoiceDate').value || ''
+    },
+    rows: []
+  };
+
+  tbody.querySelectorAll('tr').forEach(tr => {
+    const t = tr.querySelectorAll('td');
+    if (t.length < 6) return;
+
+    const displayDate = t[1].textContent;
+    const iso = tr.dataset.date || isoDateFromDisplay(displayDate);
+
+    data.rows.push({
+      slno: t[0].textContent,
+      date: iso,
+      type: t[2].textContent,
+      qty: t[3].textContent,
+      rate: t[4].textContent,
+      amount: t[5].textContent
+    });
+  });
+
+  return data;
+}
+
+function setInvoiceData(data) {
+  if (data.client) {
+    document.getElementById('clientName').value = data.client.name || '';
+    document.getElementById('clientAddress').value = data.client.address || '';
+    document.getElementById('clientPhone').value = data.client.phone || '';
+  }
+  if (data.invoice) {
+    document.getElementById('invoiceNo').value = data.invoice.number || '';
+    document.getElementById('invoiceDate').value = data.invoice.date || '';
+  }
+
+  tbody.innerHTML = '';
+
+  if (Array.isArray(data.rows)) {
+    data.rows.forEach(row => {
+      const iso = row.date || '';
+      const display = iso ? displayDateFromISO(iso) : '';
+
+      const tr = document.createElement('tr');
+      tr.dataset.date = iso;
+      tr.innerHTML = `
+        <td>${row.slno || ''}</td>
+        <td>${display}</td>
+        <td>${row.type || ''}</td>
+        <td>${row.qty || ''}</td>
+        <td>${row.rate || ''}</td>
+        <td>${row.amount || ''}</td>
+        <td class="editColumn">
+          <button class="editBtn">✏️</button>
+          <button class="deleteBtn">🗑️</button>
+        </td>`;
+
+      tr.querySelector('.editBtn').onclick = () => editRow(tr);
+      tr.querySelector('.deleteBtn').onclick = () => deleteRow(tr);
+      tbody.appendChild(tr);
+    });
+  }
+
+  recalc();
+}
+
+// ---------- SAVE / LOAD JSON ----------
+document.getElementById('saveJson').onclick = () => {
+  const data = getInvoiceData();
+  const blob = new Blob([JSON.stringify(data, null, 2)], {
+    type: 'application/json'
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  const invNo = document.getElementById('invoiceNo').value || 'invoice';
+  a.href = url;
+  a.download = invNo + '.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+};
+
+document.getElementById('loadJson').onclick = () => {
+  document.getElementById('loadJsonInput').click();
+};
+
+document.getElementById('loadJsonInput').addEventListener('change', function () {
+  const file = this.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const data = JSON.parse(e.target.result);
+      setInvoiceData(data);
+    } catch (err) {
+      alert('Invalid JSON file');
+    }
+  };
+  reader.readAsText(file);
+  this.value = '';
+});
+
+// ---------- PDF + PRINT ----------
+document.getElementById('downloadPDF').onclick = () => {
+  const invoiceEl = document.getElementById('invoice');
+
+  const prevWidth = invoiceEl.style.width;
+  const prevMaxWidth = invoiceEl.style.maxWidth;
+  const prevOverflow = invoiceEl.style.overflow;
+
+  invoiceEl.style.width = "180mm";
+  invoiceEl.style.maxWidth = "180mm";
+  invoiceEl.style.overflow = "hidden";
+
+  const elementsToHide = document.querySelectorAll('.toolbar, .editColumn');
+  const previousDisplay = [];
+  elementsToHide.forEach(el => {
+    previousDisplay.push(el.style.display);
+    el.style.display = 'none';
+  });
+
+  const opt = {
+    margin: 5,
+    filename: 'Invoice.pdf',
+    image: { type: 'jpeg', quality: 1 },
+    html2canvas: { scale: 3, useCORS: true },
+    jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+  };
+
+  html2pdf().set(opt).from(invoiceEl).save().then(() => {
+    elementsToHide.forEach((el, idx) => {
+      el.style.display = previousDisplay[idx] || '';
+    });
+
+    invoiceEl.style.width = prevWidth;
+    invoiceEl.style.maxWidth = prevMaxWidth;
+    invoiceEl.style.overflow = prevOverflow;
+  });
+};
+
+document.getElementById('printInvoice').onclick = () => window.print();
+</script>
+</body>
+</html>
+
