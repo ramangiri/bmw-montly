@@ -19,7 +19,7 @@ body {
   background:#fff; color:#000;
   border:3px solid #000; border-radius:10px; margin:auto; padding:15px;
   box-shadow:0 0 10px rgba(0,0,0,0.2);
-  display:flex; flex-direction:column;
+  display:block; /* important for html2pdf */
 }
 .header-title {
   text-align:center; border-bottom:3px double #000;
@@ -50,6 +50,17 @@ body {
 #saveJson { background:#16a34a; color:#fff; }
 #loadJson { background:#6b7280; color:#fff; }
 
+.toolbar-outstanding {
+  display:inline-block;
+  margin-left:10px;
+  margin-top:5px;   /* small margin top */
+  font-size:13px;
+}
+.toolbar-outstanding input {
+  font-size:13px;
+}
+
+/* Table */
 table { width:100%; border-collapse:collapse; margin-top:10px; }
 th,td { border:1px solid #94a3b8; padding:8px 10px; font-size:12px; text-align:center; }
 th { background:#f1f5f9; }
@@ -66,14 +77,61 @@ th { background:#f1f5f9; }
 }
 .deleteBtn:hover { background:#b91c1c; }
 
-#finalFooter { margin-top:auto; border-top:2px solid #000; padding-top:8px; }
-.summary { display:flex; justify-content:space-between; font-weight:600; flex-wrap:wrap; }
-.summary-left div { margin-bottom:4px; }
+#finalFooter { margin-top:10px; border-top:2px solid #000; padding-top:8px; }
+
+/* Footer summary – all normal except Total Payable */
+.summary {
+  display:flex;
+  justify-content:space-between;
+  font-weight:400;   /* normal */
+  flex-wrap:wrap;
+}
+.summary-left div {
+  margin-bottom:4px;
+  font-weight:400;
+}
+.summary-right {
+  text-align:right;
+  font-weight:400;
+}
+.summary-right div {
+  font-weight:400;
+}
+.summary-right .grand-total {
+  margin-top:4px;
+  font-weight:700;        /* only this bold */
+  background:#fffbcc;     /* highlight */
+  padding:4px 6px;
+  border-radius:4px;
+}
+
+.outstanding-section {
+  margin-bottom:6px;
+}
+
 .rupees { margin-top:6px; border:2px solid #000; padding:6px; border-radius:8px; }
 
 /* Hide toolbar + edit column during PRINT */
 @media print {
-  .toolbar, #editModal, .editColumn {
+  @page {
+    size: A4;
+    margin: 5mm;
+  }
+
+  body {
+    margin:0;
+    padding:0;
+    background:#fff;
+  }
+
+  #invoice {
+    width:200mm;       /* a bit wider on print */
+    max-width:200mm;
+    margin:0 auto;
+    border-width:2px;
+  }
+
+  .toolbar, #editModal, .editColumn, .no-export {
     display:none !important;
     visibility:hidden !important;
   }
@@ -111,8 +169,9 @@ th { background:#f1f5f9; }
     width: 100%;
     margin: 5px 0;
   }
-  .box input, .box select {
-    font-size: 11px;
+  .toolbar-outstanding {
+    display:block;
+    margin-top:8px;
   }
   .modal-box { width: 90%; }
 }
@@ -160,6 +219,20 @@ th { background:#f1f5f9; }
     <button id="printInvoice">Print Invoice</button>
     <button id="saveJson">Save JSON</button>
     <button id="loadJson">Load JSON</button>
+
+    <div class="toolbar-outstanding no-export">
+      Outstanding Balance: ₹
+      <input
+        type="number"
+        id="outstandingInput"
+        style="width:120px; padding:4px; border:1px solid #999; border-radius:6px;">
+      <button
+        id="updateOutstanding"
+        style="padding:5px 10px; border:none; background:#2563eb; color:#fff; border-radius:6px; cursor:pointer;">
+        Update
+      </button>
+    </div>
+
     <input type="file" id="loadJsonInput" accept="application/json" style="display:none">
   </div>
 
@@ -181,10 +254,18 @@ th { background:#f1f5f9; }
   <div id="finalFooter">
     <div class="summary">
       <div class="summary-left">
+        <div class="outstanding-section">
+          <div>Previous Balance: ₹<span id="outstandingValue">0.00</span></div>
+        </div>
+
         <div>Total Toned Milk (1000 ml): <span id="totalMilk">0</span></div>
         <div>Total Toned Curd (1000 ml): <span id="totalCurd">0</span></div>
       </div>
-      <div>Total: ₹<span id="total">0</span></div>
+
+      <div class="summary-right">
+        <div>Current Invoice: ₹<span id="total">0.00</span></div>
+        <div class="grand-total">Total Payable: ₹<span id="grandTotal">0.00</span></div>
+      </div>
     </div>
     <div class="rupees">Rupees in words: <b id="inWords">Zero</b> only</div>
   </div>
@@ -203,6 +284,7 @@ th { background:#f1f5f9; }
       <option value="Toned Milk (1000 ml)">Toned Milk (1000 ml)</option>
       <option value="Toned Curd (1000 ml)">Toned Curd (1000 ml)</option>
       <option value="Paneer (200g + 200g)">Paneer (200g + 200g)</option>
+      <option value="No Order">No Order</option>
     </select>
 
     <label>Qty</label><input type="text" id="qty">
@@ -219,6 +301,8 @@ th { background:#f1f5f9; }
 <script>
 // ---------- DOM ELEMENTS ----------
 let currentRow = null;
+let outstanding = 0; // Outstanding / Previous Balance
+
 const modal = document.getElementById('editModal');
 const tbody = document.querySelector('#table tbody');
 
@@ -229,6 +313,8 @@ const qtyInput    = document.getElementById('qty');
 const rateInput   = document.getElementById('rate');
 const amountInput = document.getElementById('amount');
 
+const outstandingInput = document.getElementById('outstandingInput');
+
 // ---------- PRODUCT RATES ----------
 const productRates = {
   "Toned Milk (1000 ml)": 55,
@@ -237,14 +323,29 @@ const productRates = {
   "Panner (200g + 200g)": 170   // if old JSON has this spelling
 };
 
+// When product type changes
 typeSelect.addEventListener('change', () => {
   const key = typeSelect.value;
-  if (productRates[key] != null) {
-    rateInput.value = productRates[key];
+
+  if (key === "No Order") {
+    // Force zero values and lock fields
+    qtyInput.value = '0';
+    rateInput.value = '0';
+    amountInput.value = '0.00';
+    qtyInput.disabled = true;
+    rateInput.disabled = true;
   } else {
-    rateInput.value = '';
+    // Enable fields again
+    qtyInput.disabled = false;
+    rateInput.disabled = false;
+
+    if (productRates[key] != null) {
+      rateInput.value = productRates[key];
+    } else {
+      rateInput.value = '';
+    }
+    calcAmt();
   }
-  calcAmt();
 });
 
 // ---------- MODAL HANDLERS ----------
@@ -322,6 +423,8 @@ function clearFields() {
   qtyInput.value    = '';
   rateInput.value   = '';
   amountInput.value = '';
+  qtyInput.disabled = false;
+  rateInput.disabled = false;
 }
 
 function editRow(tr) {
@@ -343,6 +446,15 @@ function editRow(tr) {
   rateInput.value   = t[4].textContent;
   amountInput.value = t[5].textContent;
 
+  // If editing a No Order row, keep fields locked
+  if (typeSelect.value === "No Order") {
+    qtyInput.disabled = true;
+    rateInput.disabled = true;
+  } else {
+    qtyInput.disabled = false;
+    rateInput.disabled = false;
+  }
+
   modal.style.display = 'flex';
 }
 
@@ -352,6 +464,25 @@ function deleteRow(tr) {
     recalc();
   }
 }
+
+// ---------- OUTSTANDING + TOTAL PAYABLE ----------
+function updateGrandTotal(invoiceTotalFromFn) {
+  const total = typeof invoiceTotalFromFn === 'number'
+    ? invoiceTotalFromFn
+    : (parseFloat(document.getElementById('total').textContent) || 0);
+
+  const grand = total + outstanding;
+
+  document.getElementById('grandTotal').textContent = grand.toFixed(2);
+  document.getElementById('outstandingValue').textContent = outstanding.toFixed(2);
+  document.getElementById('inWords').textContent = inWords(grand);
+}
+
+document.getElementById("updateOutstanding").onclick = () => {
+  const val = parseFloat(outstandingInput.value) || 0;
+  outstanding = val;
+  updateGrandTotal();
+};
 
 // ---------- RECALC TOTALS ----------
 function recalc() {
@@ -377,7 +508,9 @@ function recalc() {
   document.getElementById('total').textContent = total.toFixed(2);
   document.getElementById('totalMilk').textContent = totalMilk;
   document.getElementById('totalCurd').textContent = totalCurd;
-  document.getElementById('inWords').textContent = inWords(total);
+
+  // Use Total Payable (Total + Outstanding)
+  updateGrandTotal(total);
 }
 
 function inWords(num) {
@@ -443,7 +576,8 @@ function getInvoiceData() {
       number: document.getElementById('invoiceNo').value || '',
       date: document.getElementById('invoiceDate').value || ''
     },
-    rows: []
+    rows: [],
+    outstanding: outstanding || 0
   };
 
   tbody.querySelectorAll('tr').forEach(tr => {
@@ -504,6 +638,15 @@ function setInvoiceData(data) {
     });
   }
 
+  // Restore outstanding if present
+  if (typeof data.outstanding === 'number') {
+    outstanding = data.outstanding;
+    outstandingInput.value = data.outstanding.toFixed(2);
+  } else {
+    outstanding = 0;
+    outstandingInput.value = '';
+  }
+
   recalc();
 }
 
@@ -556,7 +699,7 @@ document.getElementById('downloadPDF').onclick = () => {
   invoiceEl.style.maxWidth = "180mm";
   invoiceEl.style.overflow = "hidden";
 
-  const elementsToHide = document.querySelectorAll('.toolbar, .editColumn');
+  const elementsToHide = document.querySelectorAll('.toolbar, .editColumn, .no-export');
   const previousDisplay = [];
   elementsToHide.forEach(el => {
     previousDisplay.push(el.style.display);
