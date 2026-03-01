@@ -258,8 +258,8 @@ th { background:#f1f5f9; }
           <div>Previous Balance: ₹<span id="outstandingValue">0.00</span></div>
         </div>
 
-        <div>Total Toned Milk (1000 ml): <span id="totalMilk">0</span></div>
-        <div>Total Toned Curd (1000 ml): <span id="totalCurd">0</span></div>
+        <div>Total Toned Milk: <span id="totalMilk">0</span></div>
+        <div>Total Toned Curd: <span id="totalCurd">0</span></div>
       </div>
 
       <div class="summary-right">
@@ -281,14 +281,14 @@ th { background:#f1f5f9; }
     <label>Type of Product</label>
     <select id="type">
       <option value="">-- Select Product --</option>
-      <option value="Toned Milk (1000 ml)">Toned Milk (1000 ml)</option>
-      <option value="Toned Curd (1000 ml)">Toned Curd (1000 ml)</option>
+      <option value="Toned Milk">Toned Milk</option>
+      <option value="Toned Curd">Toned Curd</option>
       <option value="Paneer (200g + 200g)">Paneer (200g + 200g)</option>
       <option value="No Order">No Order</option>
     </select>
 
     <label>Qty</label><input type="text" id="qty">
-    <label>Rate</label><input type="text" id="rate">
+    <label>Rate</label><input type="number" id="rate" inputmode="numeric" min="0" step="0.01">
     <label>Amount</label><input type="text" id="amount" readonly>
 
     <div class="modal-actions">
@@ -317,10 +317,17 @@ const outstandingInput = document.getElementById('outstandingInput');
 
 // ---------- PRODUCT RATES ----------
 const productRates = {
-  "Toned Milk (1000 ml)": 55,
-  "Toned Curd (1000 ml)": 61,
+  // NOTE: Milk rate is intentionally NOT auto-filled (you will type it)
+  "Toned Milk": null,
+
+  // Default rates
+  "Toned Curd": 61,
   "Paneer (200g + 200g)": 170,
-  "Panner (200g + 200g)": 170   // if old JSON has this spelling
+  "Panner (200g + 200g)": 170,  // if old JSON has this spelling
+
+  // Backward compatibility for old saved JSON
+  "Toned Milk (1000 ml)": null,
+  "Toned Curd (1000 ml)": 61
 };
 
 // When product type changes
@@ -498,9 +505,9 @@ function recalc() {
 
     total += amt;
 
-    if (type === 'Toned Milk (1000 ml)') {
+    if (type === 'Toned Milk' || type === 'Toned Milk (1000 ml)') {
       totalMilk += qty;
-    } else if (type === 'Toned Curd (1000 ml)') {
+    } else if (type === 'Toned Curd' || type === 'Toned Curd (1000 ml)') {
       totalCurd += qty;
     }
   });
